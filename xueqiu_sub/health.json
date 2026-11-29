@@ -1,7 +1,7 @@
 {
-  "updated_at": "2026-11-29T04:01:34.498Z",
-  "last_run_at": "2026-11-29T04:01:34.495Z",
-  "last_success_at": "2026-11-29T04:01:34.495Z",
+  "updated_at": "2026-11-29T04:37:08.983Z",
+  "last_run_at": "2026-11-29T04:37:08.980Z",
+  "last_success_at": "2026-11-29T04:37:08.980Z",
   "last_fetch_ok": true,
   "consecutive_failures": 0,
   "source_status": "ok",
@@ -13,9 +13,9 @@
     "pending": 0,
     "sent": 200,
     "dead": 0,
-    "notified_ids": 1028
+    "notified_ids": 1029
   },
-  "seen_count": 1278,
+  "seen_count": 1279,
   "monitor": {
     "user_id": "3058599833",
     "user_name": "买股票的老木匠"
