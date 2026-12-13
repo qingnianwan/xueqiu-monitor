@@ -10,12 +10,13 @@ name: 雪球监控
 #   直到 11:10 才补发。
 #
 #   修复要点：
-#   1. 用内置 GITHUB_TOKEN 做 dispatch。官方语义：workflow_dispatch 事件即使由
-#      GITHUB_TOKEN 发出也「总是创建新的 workflow run」，不再依赖会过期的手工 PAT。
-#      （GH_PAT 仍保留为可选覆盖）
-#   2. 链条令牌 chain=go。只有带着这个输入进来的 run 才是链条的一环，它在开跑前
-#      先 dispatch 唯一的继任者；cron 排进来的 run 不带令牌，只负责「发现链条断了
-#      就重启」，绝不重复接力 —— 这样链条是线性的，不会指数膨胀。
+#   1. 只用内置 GITHUB_TOKEN 做 dispatch。官方语义：workflow_dispatch 事件即使由
+#      GITHUB_TOKEN 发出也「总是创建新的 workflow run」。
+#      不要再写 `secrets.GH_PAT || secrets.GITHUB_TOKEN`：GH_PAT 这个 secret 仍然存在
+#      只是已过期，`||` 会取到那个失效值，dispatch 继续 401（2026-12-13 实测踩过）。
+#   2. 链条令牌 chain=go。只有带这个输入进来的 run 才是链条的一环，它在开跑前先
+#      dispatch 唯一的继任者；cron 排进来的 run 不带令牌，只负责「发现链条断了就重启」，
+#      绝不重复接力 —— 链条是线性的，不会指数膨胀。
 #   3. health.json 心跳每轮都提交（约 3 分钟一次），供链路守卫和本机热备判活。
 #      state/deliveries 每 5 轮提交，archive.md 每 15 轮提交，控制仓库膨胀。
 on:
@@ -79,7 +80,7 @@ jobs:
       - name: 链路守卫
         id: guard
         env:
-          TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CHAIN: ${{ inputs.chain }}
         run: |
           set +e
@@ -116,7 +117,7 @@ jobs:
           echo "心跳距今 ${age}s（${last:-无}）"
 
           if [ "$age" -lt 420 ]; then
-            echo "链条还在跑，本次兜底触发让位"
+            echo "链条还在跑，本次（兜底触发）让位"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "链条已断（${age}s 无心跳），重启链条"
