@@ -1,11 +1,25 @@
 name: 雪球监控
 
-# 调度：GitHub 原生 cron 兜底 + 自我接力。
-# 历史经验：GitHub cron 极不可靠（实测 13 小时只触发 1 次），
-# 所以主路径是「长驻循环 + 结束前 dispatch 自己」，cron 只做断链重启。
+# 调度：自我接力为主，GitHub 原生 cron 只做兜底。
+#
+# 2026-12-13 事故与修复：
+#   旧版用 secrets.GH_PAT 做自我接力，PAT 过期后 dispatch 全部 401，
+#   只能靠 cron '*/30 * * * *' 兜底；而 GitHub 对 schedule 事件严重限流
+#   （实测每轮 341 分钟的 run 结束后，下一轮平均要等 5~10 小时才被调度），
+#   于是 12-06~12-13 实际覆盖率只有约 46%，12-13 凌晨 01:03 到 11:10 断了 10 小时，
+#   早上 07:23/07:25/07:29 三条帖直到 11:10 才补发。
+#
+#   修复要点：
+#   1. 改用内置 GITHUB_TOKEN 做 dispatch —— 官方明确 workflow_dispatch 事件
+#      即使由 GITHUB_TOKEN 发出也「总是创建新的 workflow run」，
+#      不再依赖会过期的手工 PAT。（GH_PAT 仍保留为可选覆盖）
+#   2. 接力改为「循环一开始就 dispatch 继任者」：先排队，本轮结束后继任者立刻接手，
+#      不再有「等 cron 赏饭」的空窗。本轮异常退出也照样有人接班。
+#   3. 状态回写拆两档：state/health/deliveries 每 5 轮（约 15 分钟），
+#      archive.md 每 15 轮（约 45 分钟），既缩短丢进度窗口，又控制仓库膨胀。
 on:
   schedule:
-    - cron: '*/30 * * * *'   # 兜底重启
+    - cron: '*/30 * * * *'   # 仅兜底：自我接力彻底断掉时用来重启链条
   workflow_dispatch: {}      # 手动触发 / 自我接力
 
 permissions:
@@ -54,51 +68,73 @@ jobs:
       - name: 起始状态快照
         run: node poll_xueqiu_10m.mjs --status || true
 
-      - name: 持续轮询（每 3 分钟一轮，连跑约 5h40m）
+      - name: 先排好继任者（保证链条不断）
         env:
-          GH_PAT: ${{ secrets.GH_PAT }}
+          TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          for k in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/monitor.yml/dispatches" \
+              -d '{"ref":"main"}')
+            echo "dispatch-successor $k -> HTTP $code"
+            [ "$code" = "204" ] && break
+            sleep 5
+          done
+
+      - name: 持续轮询（每 3 分钟一轮，连跑约 5h40m）
         run: |
           set +e
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          DEADLINE=$(( $(date +%s) + 340*60 ))
+          commit_state () {
+            git add xueqiu_sub/state.json xueqiu_sub/health.json xueqiu_sub/deliveries.json 2>/dev/null
+            git diff --cached --quiet || { git commit -q -m "chore: state [skip ci]"; git push -q || true; }
+          }
+          commit_archive () {
+            git add xueqiu_sub/archive.md 2>/dev/null
+            git diff --cached --quiet || { git commit -q -m "chore: archive [skip ci]"; git push -q || true; }
+          }
+
+          DEADLINE=$(( $(date +%s) + 330*60 ))
           i=0
           while [ "$(date +%s)" -lt "$DEADLINE" ]; do
             i=$((i+1))
             echo "==================== cycle $i @ $(date -u +%H:%M:%S)Z ===================="
             node poll_xueqiu_10m.mjs --once || echo "poll 退出码非 0（继续循环）"
 
-            # 每 15 轮（约 45 分钟）回写一次。
-            # 权衡：四个状态文件合计约 500KB，7 轮回写 ≈34MB/天，仓库会快速膨胀；
-            #       但间隔太长又会让「run 异常退出」时丢失更多进度（15 轮 = 最多丢 45 分钟）。
-            # 为什么四个都要提交、不能省：
-            #   · health.json      —— 看门狗判活依据，不提交看门狗会误报
+            # state/health/deliveries 每 5 轮（约 15 分钟）回写：
+            #   · health.json      —— 看门狗判活依据
             #   · state.json       —— seen 去重 + 断档检测
-            #   · deliveries.json  —— notified_ids 是去重的唯一事实依据，不提交会重复发信
-            #   · archive.md       —— 帖子正文归档，丢了不可回溯（雪球只给最新 20 条）
-            if [ $((i % 15)) -eq 0 ]; then
-              git add xueqiu_sub/state.json xueqiu_sub/health.json xueqiu_sub/deliveries.json xueqiu_sub/archive.md 2>/dev/null
-              git diff --cached --quiet || { git commit -q -m "chore: state [skip ci]"; git push -q || true; }
-            fi
+            #   · deliveries.json  —— notified_ids 是去重的唯一事实依据，不回写会重复发信
+            [ $((i % 5)) -eq 0 ] && commit_state
+            # archive.md 体积大（约 560KB），15 轮（约 45 分钟）回写一次即可
+            [ $((i % 15)) -eq 0 ] && commit_archive
 
             sleep 140
           done
 
-          git add xueqiu_sub/state.json xueqiu_sub/health.json xueqiu_sub/deliveries.json xueqiu_sub/archive.md 2>/dev/null
-          git diff --cached --quiet || { git commit -q -m "chore: state [skip ci]"; git push -q || true; }
+          commit_state
+          commit_archive
 
-          if [ -n "$GH_PAT" ]; then
-            for k in 1 2 3; do
-              code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
-                -H "Authorization: Bearer $GH_PAT" \
-                -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/monitor.yml/dispatches" \
-                -d '{"ref":"main"}')
-              echo "self-chain $k -> HTTP $code"
-              [ "$code" = "204" ] && break
-              sleep 10
-            done
-          else
-            echo "GH_PAT 未配置，跳过自我接力（依赖 cron 兜底）"
-          fi
+      - name: 收尾再补一次继任者
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          for k in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/monitor.yml/dispatches" \
+              -d '{"ref":"main"}')
+            echo "dispatch-tail $k -> HTTP $code"
+            [ "$code" = "204" ] && break
+            sleep 5
+          done
