@@ -1,11 +1,11 @@
 {
-  "updated_at": "2026-12-14T19:32:52.189Z",
-  "last_run_at": "2026-12-14T19:32:52.188Z",
+  "updated_at": "2026-12-14T19:42:51.225Z",
+  "last_run_at": "2026-12-14T19:42:51.224Z",
   "last_success_at": "2026-12-14T03:18:38.941Z",
   "last_fetch_ok": false,
-  "consecutive_failures": 64,
+  "consecutive_failures": 65,
   "source_status": "error",
-  "last_error": "no statuses (WAF blocked or network error)",
+  "last_error": "fetch 无 JSON 输出",
   "cold_post_hours": 72,
   "last_suppressed_cold": 0,
   "deliveries": {
