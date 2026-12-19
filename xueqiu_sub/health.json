@@ -1,11 +1,11 @@
 {
-  "updated_at": "2026-12-19T06:46:04.779Z",
-  "last_run_at": "2026-12-19T06:46:04.777Z",
+  "updated_at": "2026-12-19T06:56:03.093Z",
+  "last_run_at": "2026-12-19T06:56:03.091Z",
   "last_success_at": "2026-12-14T03:18:38.941Z",
   "last_fetch_ok": false,
-  "consecutive_failures": 572,
+  "consecutive_failures": 573,
   "source_status": "error",
-  "last_error": "Command failed: /opt/hostedtoolcache/node/20.20.2/x64/bin/node /home/runner/work/xueqiu-monitor/xueqiu-monitor/fetch_xueqiu.mjs\n",
+  "last_error": "fetch 无 JSON 输出",
   "cold_post_hours": 72,
   "last_suppressed_cold": 0,
   "deliveries": {
