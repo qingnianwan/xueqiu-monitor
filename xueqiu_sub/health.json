@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-19T07:35:56.128Z",
-  "last_run_at": "2026-12-19T07:35:56.126Z",
+  "updated_at": "2026-12-19T07:45:54.406Z",
+  "last_run_at": "2026-12-19T07:45:54.404Z",
   "last_success_at": "2026-12-14T03:18:38.941Z",
   "last_fetch_ok": false,
-  "consecutive_failures": 577,
+  "consecutive_failures": 578,
   "source_status": "error",
   "last_error": "no statuses (WAF blocked or network error)",
   "cold_post_hours": 72,
