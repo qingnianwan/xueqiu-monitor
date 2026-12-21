@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-21T21:28:40.410Z",
-  "last_run_at": "2026-12-21T21:28:40.409Z",
+  "updated_at": "2026-12-21T21:38:39.520Z",
+  "last_run_at": "2026-12-21T21:38:39.519Z",
   "last_success_at": "2026-12-14T03:18:38.941Z",
   "last_fetch_ok": false,
-  "consecutive_failures": 914,
+  "consecutive_failures": 915,
   "source_status": "error",
   "last_error": "fetch 无 JSON 输出",
   "cold_post_hours": 72,
